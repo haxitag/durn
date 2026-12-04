@@ -1,0 +1,31 @@
+#!/bin/bash
+# pkg 安装后脚本：Durn.app 已经落盘到 /Library/Input Methods。
+#
+# 本脚本刻意不做任何 TIS 注册/启用/选中，也不重启 cfprefsd / imklaunchagent。
+# 依据：历史对照里被接受的格全部来自不带 scripts 的变体 pkg，被拒绝的格全部来自
+# 带 postinstall 的正式 pkg（见 reports/INSTALL_MECHANISM.md §21）。本脚本只保留
+# 清理与日志，退出码恒为 0，避免脚本本身影响登录扫描结果。
+#
+# 输入源的注册/启用由登录后的用户会话完成（重新登录后由系统扫描，或在系统设置中手动添加）。
+set -u
+
+APP="/Library/Input Methods/Durn.app"
+BIN="$APP/Contents/MacOS/Durn"
+
+if [ ! -x "$BIN" ]; then
+    # 只记录，不让安装失败；install-dev.sh 会在安装后做静态校验
+    echo "postinstall: missing $BIN (install continues; check install-dev.sh output)" >&2
+    exit 0
+fi
+
+login_user=$(/usr/bin/stat -f%Su /dev/console)
+if [ -z "$login_user" ] || [ "$login_user" = "root" ] || [ "$login_user" = "loginwindow" ]; then
+    echo "postinstall: no logged-in GUI user; nothing to clean"
+    exit 0
+fi
+
+# 替换 bundle 前先停掉旧进程，避免安装后仍运行旧内存镜像
+/usr/bin/sudo -u "$login_user" /usr/bin/killall Durn >/dev/null 2>&1 || true
+echo "postinstall: stopped old Durn process if any; TIS registration deferred to next login"
+
+exit 0
