@@ -1,0 +1,155 @@
+apply plugin: "com.android.application"
+apply plugin: "org.jetbrains.kotlin.android"
+apply plugin: "com.facebook.react"
+
+/**
+ * This is the configuration block to customize your React Native Android app.
+ * By default you don't need to apply any configuration, just uncomment the lines you need.
+ */
+react {
+    /* Folders */
+    //   The root of your project, i.e. where "package.json" lives. Default is '../..'
+    // root = file("../../")
+    //   The folder where the react-native NPM package is. Default is ../../node_modules/react-native
+    // reactNativeDir = file("../../node_modules/react-native")
+    //   The folder where the react-native Codegen package is. Default is ../../node_modules/@react-native/codegen
+    // codegenDir = file("../../node_modules/@react-native/codegen")
+    //   The cli.js file which is the React Native CLI entrypoint. Default is ../../node_modules/react-native/cli.js
+    // cliFile = file("../../node_modules/react-native/cli.js")
+
+    /* Variants */
+    //   The list of variants to that are debuggable. For those we're going to
+    //   skip the bundling of the JS bundle and the assets. Default is "debug", "debugOptimized".
+    //   If you add flavors like lite, prod, etc. you'll have to list your debuggableVariants.
+    // debuggableVariants = ["liteDebug", "liteDebugOptimized", "prodDebug", "prodDebugOptimized"]
+
+    /* Bundling */
+    //   A list containing the node command and its flags. Default is just 'node'.
+    // nodeExecutableAndArgs = ["node"]
+    //
+    //   The command to run when bundling. By default is 'bundle'
+    // bundleCommand = "ram-bundle"
+    //
+    //   The path to the CLI configuration file. Default is empty.
+    // bundleConfig = file(../rn-cli.config.js)
+    //
+    //   The name of the generated asset file containing your JS bundle
+    // bundleAssetName = "MyApplication.android.bundle"
+    //
+    //   The entry file for bundle generation. Default is 'index.android.js' or 'index.js'
+    // entryFile = file("../js/MyApplication.android.js")
+    //
+    //   A list of extra flags to pass to the 'bundle' commands.
+    //   See https://github.com/react-native-community/cli/blob/main/docs/commands.md#bundle
+    // extraPackagerArgs = []
+
+    /* Hermes Commands */
+    //   The hermes compiler command to run. By default it is 'hermesc'
+    // hermesCommand = "$rootDir/my-custom-hermesc/bin/hermesc"
+    //
+    //   The list of flags to pass to the Hermes compiler. By default is "-O", "-output-source-map"
+    // hermesFlags = ["-O", "-output-source-map"]
+
+    /* Autolinking */
+    autolinkLibrariesWithApp()
+}
+
+/**
+ * Set this to true to Run Proguard on Release builds to minify the Java bytecode.
+ */
+def enableProguardInReleaseBuilds = false
+
+/**
+ * The preferred build flavor of JavaScriptCore (JSC)
+ *
+ * For example, to use the international variant, you can use:
+ * `def jscFlavor = io.github.react-native-community:jsc-android-intl:2026004.+`
+ *
+ * The international variant includes ICU i18n library and necessary data
+ * allowing to use e.g. `Date.toLocaleString` and `String.localeCompare` that
+ * give correct results when using with locales other than en-US. Note that
+ * this variant is about 6MiB larger per architecture than default.
+ */
+def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
+
+// 版本号唯一来源：仓库根 scripts/VERSION（与桌面发布对齐），避免移动端手写漂移。
+// versionCode 由语义版本折算（X.Y.Z → X*10000 + Y*100 + Z），保证递增可安装。
+def durnVersionFile = rootProject.file('../../scripts/VERSION')
+def durnVersionName = durnVersionFile.exists() ? durnVersionFile.text.trim() : '1.0'
+def durnVersionCode = {
+    def matcher = durnVersionName =~ /^(\d+)\.(\d+)\.(\d+)/
+    if (matcher.find()) {
+        return (matcher.group(1) as int) * 10000 + (matcher.group(2) as int) * 100 + (matcher.group(3) as int)
+    }
+    return 1
+}()
+
+android {
+    ndkVersion rootProject.ext.ndkVersion
+    buildToolsVersion rootProject.ext.buildToolsVersion
+    compileSdk rootProject.ext.compileSdkVersion
+
+    namespace "com.durn.mobile"
+    defaultConfig {
+        applicationId "com.durn.mobile"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode durnVersionCode
+        versionName durnVersionName
+
+        // 桌面端同源 C++17 输入内核由独立模块 :durn-engine 构建；
+        // 本模块不能再声明 externalNativeBuild，否则会顶掉 RN 新架构的自动原生构建。
+        ndk {
+            abiFilters "arm64-v8a", "armeabi-v7a"
+        }
+    }
+    signingConfigs {
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+    // 词典以未压缩方式存入 APK：IME 通过 AssetManager.openFd 直接 mmap，
+    // 免去首装把 33MB 复制到 filesDir 的开销（压缩后 openFd 会抛异常）。
+    androidResources {
+        noCompress.add("ddb")
+    }
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
+        release {
+            // Caution! In production, you need to generate your own keystore file.
+            // see https://reactnative.dev/docs/signed-apk-android.
+            signingConfig signingConfigs.debug
+            minifyEnabled enableProguardInReleaseBuilds
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+        }
+    }
+}
+
+dependencies {
+    // The version of react-native is set by the React Native Gradle Plugin
+    implementation("com.facebook.react:react-android")
+
+    // 启椟同步协议原生模块（Kotlin）：信封编解码 / checksum / 配对安全 / TCP 传输 / Bonjour 发现
+    implementation project(':durn-sync')
+    // 桌面同源 C++17 输入内核（libdurnengine.so，由独立模块构建后随 APK 打包）
+    implementation project(':durn-engine')
+    // 加密存储：设备私钥写入 EncryptedSharedPreferences（Android Keystore）
+    implementation "androidx.security:security-crypto:1.1.0-alpha06"
+
+    // 纯 Kotlin 单元测试（拼音候选引擎等，不依赖 Android 运行时）
+    testImplementation "junit:junit:4.13.2"
+
+    // 本地离线语音识别（sherpa-onnx 官方预编译 AAR，含 arm64/armv7/x86 JNI）
+    implementation files('libs/sherpa-onnx-1.12.18.aar')
+
+    if (hermesEnabled.toBoolean()) {
+        implementation("com.facebook.react:hermes-android")
+    } else {
+        implementation jscFlavor
+    }
+}
