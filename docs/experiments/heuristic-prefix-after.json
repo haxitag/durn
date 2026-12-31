@@ -1,0 +1,15 @@
+{
+  "entries": 595042,
+  "gate_rows": 809,
+  "gate_full": {"n": 809, "top1": 100, "top3": 100, "recall9": 100},
+  "gate_full_holdout": {"n": 351, "top1": 100, "top3": 100, "recall9": 100},
+  "prefix_incomplete": {"n": 4042, "top1": 34.8342, "top3": 44.7798, "recall9": 65.1905},
+  "prefix_incomplete_train": {"n": 2056, "top1": 30.9825, "top3": 40.6615, "recall9": 63.035},
+  "prefix_incomplete_holdout": {"n": 1986, "top1": 38.8218, "top3": 49.0433, "recall9": 67.422},
+  "pure_completion": {"n": 1963, "top1": 71.7269, "top3": 84.8192, "recall9": 89.8115},
+  "pure_completion_train": {"n": 918, "top1": 69.39, "top3": 83.9869, "recall9": 89.2157},
+  "pure_completion_holdout": {"n": 1045, "top1": 73.7799, "top3": 85.5502, "recall9": 90.3349},
+  "mean_top1_keystroke_save": 2.19901,
+  "latency_ms": {"p50": 0.019434, "p95": 0.079945, "p99": 0.295446},
+  "anchor_fail": 0
+}
