@@ -5,6 +5,7 @@
 // 引擎只读 Rust 编译器预生成的 DDB 二进制，运行期零文本解析、零网络、零外部进程。
 
 #include "DurnEngineC.h"
+#include "PrefixCompletionRank.h"
 #include "RimeAlgebra.h"
 
 #include <algorithm>
@@ -1682,15 +1683,32 @@ int queryCandidates(durn_engine *engine,
             item.score = item.staticScore;
         }
     }
+    bool hasExactReading = false;
+    for (const auto &item : collected) {
+        if (item.strategy == DURN_STRATEGY_EXACT) {
+            hasExactReading = true;
+            break;
+        }
+    }
     std::stable_sort(collected.begin(), collected.end(),
-                     [](const Scored &a, const Scored &b) { return a.score > b.score; });
+                     [&](const Scored &a, const Scored &b) {
+                         if (durn::prefix_rank::reserveTailSlots(hasExactReading)) {
+                             return a.score > b.score;
+                         }
+                         return durn::prefix_rank::betterPrefix(
+                             a.score, a.frequency, a.type, a.strategy, a.word,
+                             b.score, b.frequency, b.type, b.strategy, b.word,
+                             input.size() < 6);
+                     });
 
     // 6a) 前缀保底席位（K-025）：`ni` 这类短前缀及 `zhong` 这类完整音节
     //     会命中大量同音单字，EXACT 分数 0.96 全部高于 PREFIX 的 0.78，纯分数
     //     排序下 `nihao→你好` 永远进不了 limit=9。这里从高频前缀索引补入的
     //     多字词里取分数最高的 2 条，强制占住列表尾部席位。
     //     只影响短前缀和完整音节，长串仍是纯分数排序；Durn 自有 tier0 前缀词优先。
-    if (shouldUsePrefixIndex(input) && limit >= 4) {
+    //     整串没有精确读音时（nih / niha / shur）不再把高分补全塞到尾部。
+    if (durn::prefix_rank::reserveTailSlots(hasExactReading) &&
+        shouldUsePrefixIndex(input) && limit >= 4) {
         std::vector<Scored> reserved;
         std::unordered_set<std::string> reservedWords;
         bool hasSingleCharacterAnchor = false;
@@ -1732,6 +1750,33 @@ int queryCandidates(durn_engine *engine,
                 rebuilt.push_back(rest[i]);
             }
             collected = std::move(rebuilt);
+        }
+    }
+
+    // 两字母未完成音节若没有精确命中，仍保证一个高频单字留在可见页，
+    // 避免 sh→是 这类锚点被长补全挤出；不改变首位。
+    if (!hasExactReading && input.size() == 2 && limit >= 4) {
+        bool hasSingle = false;
+        const size_t visible = std::min(collected.size(), static_cast<size_t>(limit));
+        for (size_t i = 0; i < visible; ++i) {
+            if (collected[i].word.size() == 3) {
+                hasSingle = true;
+                break;
+            }
+        }
+        if (!hasSingle) {
+            for (size_t i = visible; i < collected.size(); ++i) {
+                if (collected[i].strategy != DURN_STRATEGY_PREFIX ||
+                    collected[i].word.size() != 3) {
+                    continue;
+                }
+                Scored anchor = collected[i];
+                collected.erase(collected.begin() + static_cast<std::ptrdiff_t>(i));
+                const size_t slot = std::min(collected.size(), static_cast<size_t>(limit - 1));
+                collected.insert(collected.begin() + static_cast<std::ptrdiff_t>(slot),
+                                 std::move(anchor));
+                break;
+            }
         }
     }
 

@@ -1,0 +1,7 @@
+{
+  "schema": "durn.ime-head2head-v1",
+  "dict": "mobile/android/app/src/main/assets/durn-base.ddb",
+  "prefix_rule": "strict incomplete prefix whose spelling is not a DDB reading",
+  "split_rule": "sha256(reading) train/dev/test = 60/20/20; temporal split is causal time order 60/15/25",
+  "temporal_rule": "evaluate turn k using only commits t < k"
+}
